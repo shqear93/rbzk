@@ -429,7 +429,7 @@ module RBZK
           command_string = [ uid, privilege ].pack('S<C') +
                            password.encode(@encoding, invalid: :replace, undef: :replace).ljust(5, "\x00")[0...5] +
                            name.encode(@encoding, invalid: :replace, undef: :replace).ljust(8, "\x00")[0...8] +
-                           [ card.to_i, 0, group_id.to_i, 0, user_id.to_i ].pack('L<CS<S<L<')
+                           [ card.to_i, group_id.to_i, 0, user_id.to_i ].pack('L<xCs<L<')
         rescue StandardError => e
           puts "Error packing user: #{e.message}" if @verbose
           raise RBZK::ZKErrorResponse, "Can't pack user"
