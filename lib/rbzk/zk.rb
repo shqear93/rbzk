@@ -427,23 +427,21 @@ module RBZK
 
         begin
           command_string = [ uid, privilege ].pack('S<C') +
-                           password.encode(@encoding, invalid: :replace, undef: :replace).ljust(5, "\x00")[0...5] +
-                           name.encode(@encoding, invalid: :replace, undef: :replace).ljust(8, "\x00")[0...8] +
-                           [ card.to_i, 0, group_id.to_i, 0, user_id.to_i ].pack('L<CS<S<L<')
+                           encode_field(password, 5) +
+                           encode_field(name, 8) +
+                           [ card.to_i, group_id.to_i, 0, user_id.to_i ].pack('L<xCs<L<')
         rescue StandardError => e
           puts "Error packing user: #{e.message}" if @verbose
           raise RBZK::ZKErrorResponse, "Can't pack user"
         end
       else
         # For other firmware versions
-        name_pad = name.encode(@encoding, invalid: :replace, undef: :replace).ljust(24, "\x00")[0...24]
-        card_str = [ card.to_i ].pack('L<')[0...4]
-        command_string = "#{[ uid,
-                              privilege ].pack('S<C')}#{password.encode(@encoding, invalid: :replace, undef: :replace).ljust(8,
-                                                                                                                             "\x00")[0...8]}#{name_pad}#{card_str}\u0000#{group_id.encode(@encoding, invalid: :replace, undef: :replace).ljust(7,
-                                                                                                                                                                                                                                               "\x00")[0...7]}\u0000#{user_id.encode(@encoding, invalid: :replace, undef: :replace).ljust(
-                                                                                                                                                                                                                                                 24, "\x00"
-                                                                                                                                                                                                                                               )[0...24]}"
+        command_string = [ uid, privilege ].pack('S<C') +
+                         encode_field(password, 8) +
+                         encode_field(name, 24) +
+                         [ card.to_i ].pack('L<') +
+                         "\x00".b + encode_field(group_id, 7) +
+                         "\x00".b + encode_field(user_id, 24)
       end
 
       # Send command
@@ -477,6 +475,21 @@ module RBZK
       @user_packet_size ||= 28
     end
     private :ensure_user_metadata!
+
+    # Encode text into a fixed-width record field. The device reads fields by
+    # byte offset, so cut and pad by bytes, never in the middle of a character.
+    # @return [String] binary string of exactly +length+ bytes
+    def encode_field(value, length)
+      text = value.to_s.encode(@encoding, invalid: :replace, undef: :replace)
+      field = ''.b
+      text.each_char do |char|
+        break if field.bytesize + char.bytesize > length
+
+        field << char.b
+      end
+      field.ljust(length, "\x00".b)
+    end
+    private :encode_field
 
     # Delete user by uid
     # @param uid [Integer] user ID that are generated from device
