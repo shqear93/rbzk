@@ -87,4 +87,38 @@ RSpec.describe RBZK::ZK, '#set_user packet layout' do
       expect(data.byteslice(24, 4).unpack1('L<')).to eq(42)
     end
   end
+
+  # Feed the record set_user sent back through get_users
+  describe 'reading the record back with get_users' do
+    def read_back(size, **attrs)
+      zk.instance_variable_set(:@user_packet_size, size)
+      data = packet(**attrs)
+      allow(zk).to receive(:read_sizes) { zk.instance_variable_set(:@users, 1) }
+      response = [ data.bytesize ].pack('L<') + data
+      allow(zk).to receive(:read_with_buffer).and_return([ response, response.bytesize ])
+      zk.get_users.first
+    end
+
+    it 'returns the Arabic fields of a 72-byte record' do
+      user = read_back(72, name: 'محمد الخطيب', password: 'سر', group_id: '3', card: 99)
+
+      expect(user).to have_attributes(uid: 7, name: 'محمد الخطيب', password: 'سر',
+                                      group_id: '3', user_id: '42', card: 99)
+    end
+
+    it 'returns a cut name as valid text' do
+      user = read_back(72, name: "a#{'م' * 20}")
+
+      expect(user.name).to eq("a#{'م' * 11}")
+      expect(user.name).to be_valid_encoding
+      expect(user.user_id).to eq('42')
+    end
+
+    it 'returns the fields of a 28-byte record' do
+      user = read_back(28, name: 'محمد', password: '12', group_id: '3', card: 99)
+
+      expect(user).to have_attributes(uid: 7, name: 'محمد', password: '12',
+                                      group_id: '3', user_id: '42', card: 99)
+    end
+  end
 end
